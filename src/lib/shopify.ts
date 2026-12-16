@@ -16,6 +16,12 @@ const PRIVATE_TOKEN =
 const API_VERSION = '2024-04'
 const API_URL = `https://${DOMAIN}/api/${API_VERSION}/graphql.json`
 
+/** Cache tag on every cached Storefront read; see /api/revalidate/shopify. */
+export const SHOPIFY_CACHE_TAG = 'shopify'
+
+/** Backstop refresh for cached catalogue reads, in seconds. */
+export const CATALOGUE_REVALIDATE_SECONDS = 3600
+
 // ─── Core fetch ────────────────────────────────────────────────────────────
 
 export async function shopifyFetch<T = Record<string, unknown>>(
@@ -41,7 +47,14 @@ export async function shopifyFetch<T = Record<string, unknown>>(
       'X-Shopify-Storefront-Access-Token': token,
     },
     body: JSON.stringify({ query: contextualQuery, variables }),
-    ...(revalidate !== undefined ? { next: { revalidate } } : { cache: 'no-store' }),
+    // Every cached read carries SHOPIFY_CACHE_TAG so /api/revalidate/shopify
+    // can drop the lot the moment a product changes in Shopify. That is what
+    // lets the time-based revalidate below be long (an hour) without prices
+    // or stock going stale: the webhook does the freshness, the timer is only
+    // a backstop. Short timers here were a large share of Vercel CPU.
+    ...(revalidate !== undefined
+      ? { next: { revalidate, tags: [SHOPIFY_CACHE_TAG] } }
+      : { cache: 'no-store' }),
   })
 
   if (!res.ok) throw new Error(`Shopify API HTTP ${res.status}: ${res.statusText}`)
@@ -697,7 +710,7 @@ export async function getProducts(
     const data = await shopifyFetch<{ products: { edges: { node: ShopifyProduct }[] } }>(
       PRODUCTS_QUERY,
       { first, query },
-      { revalidate: 60, serverSide: true, buyerCountry }
+      { revalidate: CATALOGUE_REVALIDATE_SECONDS, serverSide: true, buyerCountry }
     )
     if (opts.includeRetired) return data.products.edges.map(({ node }) => normaliseProduct(node, buyerCountry))
     const uae = !opts.allMarkets && restrictsMarket(buyerCountry)
@@ -874,7 +887,7 @@ export async function getProductByHandle(handle: string, buyerCountry = 'AE') {
     const data = await shopifyFetch<{ product: ShopifyProduct | null }>(
       PRODUCT_BY_HANDLE_QUERY,
       { handle },
-      { revalidate: 60, serverSide: true, buyerCountry }
+      { revalidate: CATALOGUE_REVALIDATE_SECONDS, serverSide: true, buyerCountry }
     )
     if (!data.product) return null
     const p = normaliseProduct(data.product, buyerCountry)
