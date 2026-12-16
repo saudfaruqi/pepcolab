@@ -43,7 +43,7 @@
 
 import HomePageContent from '@/components/HomePageContent'
 import { getProducts } from '@/lib/shopify'
-import { listAllOrders, isPaidOrder } from '@/lib/orderStore'
+import { getPopularTitles, normTitle } from '@/lib/popularProducts'
 
 /**
  * Only the fields HomePageContent's cards, spotlight and bundles actually
@@ -112,32 +112,25 @@ export const revalidate = 3600
 /**
  * Handles of the listed products ranked by how many paid orders included
  * them, most first — the "What researchers order most" rail (brief A8).
- * Order lines store product titles, so they are matched to listed products
- * by title. Withdrawn products never match because getProducts() has
- * already dropped them. Any failure (no Redis at build time) returns [] and
- * the rail falls back to its fixed list.
+ *
+ * The ranking itself is computed nightly by api/cron/crm-nightly and read
+ * here through a cacheable fetch (lib/popularProducts.ts). Reading the
+ * orders directly, as this used to, forced the whole homepage to render on
+ * every request. Titles are matched to the live catalogue here, so
+ * withdrawn products never appear. Nothing stored yet returns [] and the
+ * rail falls back to its fixed list.
  */
 async function popularHandlesFor(products: any[]): Promise<string[]> {
-  try {
-    const { orders } = await listAllOrders(2000, 0)
-    const norm = (t: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-    const byTitle = new Map<string, string>()
-    for (const p of products) byTitle.set(norm(p.title), p.handle)
-    const counts = new Map<string, number>()
-    for (const o of orders) {
-      if (!isPaidOrder(o)) continue
-      const inOrder = new Set<string>()
-      for (const line of o.products || []) {
-        const handle = byTitle.get(norm(line.title))
-        if (handle) inOrder.add(handle)
-      }
-      for (const h of inOrder) counts.set(h, (counts.get(h) || 0) + 1)
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([h]) => h)
-  } catch (err) {
-    console.error('[home] Could not rank products by orders:', err)
-    return []
+  const ranked = await getPopularTitles()
+  if (!ranked.length) return []
+  const byTitle = new Map<string, string>()
+  for (const p of products) byTitle.set(normTitle(p.title), p.handle)
+  const handles: string[] = []
+  for (const t of ranked) {
+    const h = byTitle.get(t)
+    if (h && !handles.includes(h)) handles.push(h)
   }
+  return handles
 }
 
 export default async function Home() {
