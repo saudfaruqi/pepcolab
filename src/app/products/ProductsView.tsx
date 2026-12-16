@@ -13,6 +13,7 @@ import Image from 'next/image'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import ProductsSection from '@/components/ProductsSection'
+import ProductCard from '@/components/ProductCard'
 import { getProducts } from '@/lib/shopify'
 
 export const productsMetadata: Metadata = {
@@ -448,7 +449,31 @@ export default async function ProductsView({ country }: { country: string }) {
             get a build/runtime error: "useSearchParams() should be wrapped in a
             suspense boundary at page '/products'". */}
         <section id="catalogue" className="pp-products">
-          <Suspense fallback={null}>
+          {/* CRAWLABLE FALLBACK (Dec 2026). Now that this page is statically
+              rendered, useSearchParams() makes Next.js skip ProductsSection
+              on the server and render it in the browser only, so the first
+              HTML response had no product cards in it. The fallback is
+              server-rendered into that HTML — the same cards, as a plain
+              grid — and is swapped for the interactive section as soon as
+              the browser takes over. */}
+          <Suspense
+            fallback={
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                  gap: 20,
+                  maxWidth: 1200,
+                  margin: '0 auto',
+                  padding: '40px 20px',
+                }}
+              >
+                {initialProducts.map((p: any) => (
+                  <ProductCard key={p.id ?? p.slug ?? p.handle} product={p} />
+                ))}
+              </div>
+            }
+          >
             <ProductsSection showAll initialProducts={initialProducts} initialCountry={country} />
           </Suspense>
         </section>
