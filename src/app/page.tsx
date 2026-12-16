@@ -1,6 +1,6 @@
 // src/app/page.tsx
 //
-// RENDERING: statically generated and revalidated every 5 minutes.
+// RENDERING: statically generated and revalidated hourly (and on demand).
 //
 // This page previously read the `pepcolab_country` cookie to fetch
 // country-correct prices server-side. Correct in principle, ruinous in
@@ -104,9 +104,10 @@ function pickCardFields(p: any) {
   }
 }
 
-// Rebuild at most every 5 minutes. Prices and stock rarely move faster than
-// that, and it keeps the page on the edge cache the rest of the time.
-export const revalidate = 300
+// Rebuild at most hourly. Product changes refresh it immediately through
+// /api/revalidate/shopify (the catalogue fetch carries SHOPIFY_CACHE_TAG),
+// so the timer only backs that up and keeps the "most ordered" rail current.
+export const revalidate = 3600
 
 /**
  * Handles of the listed products ranked by how many paid orders included

@@ -40,7 +40,10 @@ interface Props {
  * every product page dynamic, and it would 404 the page for Googlebot, which
  * crawls from US IPs with no market cookie. See isInMarket() in pricing.ts.
  */
-export const revalidate = 60
+// An hour, not 60s (Dec 2026): a product change in Shopify now refreshes
+// this page straight away via /api/revalidate/shopify, so the timer is only
+// a backstop. At 60s every product page was rebuilding all day long.
+export const revalidate = 3600
 
 export async function generateStaticParams() {
   // No country argument -> unfiltered, so BOTH catalogues get enumerated.
@@ -62,7 +65,7 @@ export async function generateStaticParams() {
   // one page.
   //
   // Returning [] is safe: `dynamicParams` defaults to true, so product pages
-  // are still rendered on demand and cached by the existing revalidate = 60.
+  // are still rendered on demand and cached by the existing revalidate.
   // The only cost of an empty list is that the first request per product is
   // uncached — a far better outcome than a failed deploy.
   try {

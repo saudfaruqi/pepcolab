@@ -33,6 +33,12 @@ const SUPPORTED_COUNTRIES = new Set(['AE', 'GB'])
 
 const DEFAULT_COUNTRY = 'AE'
 
+// Pages whose content depends on the market, served from a per-market static
+// copy under app/m/[market] instead of rendering on every request.
+const MARKET_PAGE_RE = /^\/(?:products|products\/category\/[^/]+|certificates)$/
+// Direct requests for one of those internal copies.
+const MARKET_COPY_RE = /^\/m\/(?:ae|gb)(\/.*)$/
+
 /* ── MAINTENANCE MODE ─────────────────────────────────────────────────────
    Turned on with NEXT_PUBLIC_MAINTENANCE_MODE=on and off by removing it.
    No deploy is needed to flip it on Vercel — change the env var and
@@ -225,6 +231,14 @@ export function middleware(request: NextRequest) {
   // Certificate PDFs only pass through for the withdrawn-file check above.
   if (pathname.startsWith('/pdf/')) return NextResponse.next()
 
+  // The per-market static copies (app/m/[market]) are only reached through
+  // the rewrite below. Anyone who lands on one directly is sent to the real
+  // URL so the internal path never gets shared or indexed.
+  const internal = pathname.match(MARKET_COPY_RE)
+  if (internal) {
+    return NextResponse.redirect(new URL(internal[1], request.url), 301)
+  }
+
   const retiredTarget = RETIRED_REDIRECTS[normaliseRetiredPath(pathname)]
   if (retiredTarget) {
     return NextResponse.redirect(new URL(retiredTarget, request.url), 301)
@@ -297,9 +311,16 @@ export function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-buyer-country', country)
 
-  const response = NextResponse.next({
-    request: { headers: requestHeaders },
-  })
+  // Pages that differ by market are served from a static copy per market
+  // (app/m/[market]/layout.tsx explains why). A rewrite, not a redirect:
+  // the visitor's URL is unchanged.
+  const response = MARKET_PAGE_RE.test(pathname)
+    ? NextResponse.rewrite(new URL(`/m/${country.toLowerCase()}${pathname}`, request.url), {
+        request: { headers: requestHeaders },
+      })
+    : NextResponse.next({
+        request: { headers: requestHeaders },
+      })
 
   // Not httpOnly on purpose: countryContext.tsx reads it synchronously via
   // document.cookie on first paint, which is what avoids both the price

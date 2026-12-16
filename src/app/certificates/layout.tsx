@@ -9,20 +9,9 @@
 // COA archive the site's positioning rests on, so it gets its own targeted
 // tag rather than the brand default.
 
-import type { Metadata } from 'next'
+import { certificatesMetadata } from './metadata'
 
-export const metadata: Metadata = {
-  title: 'Certificate of Analysis (Batch Report) Lookup — Verify Your Batch',
-  description:
-    'Look up the published Certificate of Analysis (batch report) for any PepcoLab peptide batch by product and lot number. Independent COA verification for every research compound shipped to the UAE.',
-  alternates: { canonical: '/certificates' },
-  openGraph: {
-    title: 'Certificate of Analysis (Batch Report) Lookup — Verify Your Batch | PepcoLab',
-    description:
-      'Look up the published Certificate of Analysis (batch report) for any PepcoLab peptide batch by product and lot number.',
-    type: 'website',
-  },
-}
+export const metadata = certificatesMetadata
 
 export default function CertificatesLayout({
   children,
